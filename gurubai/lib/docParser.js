@@ -1,6 +1,16 @@
 const path = require("node:path");
 const crypto = require("node:crypto");
 const mammoth = require("mammoth");
+const WordExtractor = require("word-extractor");
+const { validateUpload } = require("./fileGuard");
+const { assertSafeXml, decodeXmlEntities, stripXmlToText } = require("./safeXml");
+const { parseDelimited, rowsToTableBlocks, workbookToRows } = require("./spreadsheet");
+const {
+  parseJsonOrYamlSpec,
+  extractGraphqlRequirements,
+  collectRequirementStrings,
+  xmlToRequirementText,
+} = require("./specExtract");
 
 function decodeHtmlEntities(str) {
   return String(str || "")
@@ -137,6 +147,8 @@ function looksLikeHeading(line) {
   const t = line.trim();
   if (!t || t.length > 110) return false;
   if (/^#{1,6}\s+/.test(t)) return true;
+  if (/^={2,6}\s+\S/.test(t) || /^\*{1,4}\s+\S/.test(t)) return true;
+  if (/^\\(part|chapter|section|subsection)\*?\{.+\}$/.test(t)) return true;
   if (/^\d+(?:\.\d+)*\.?\s+[A-Z][\w\s&/()-]{2,80}$/.test(t) && !/[.;]$/.test(t)) return true;
   if (/^(?:Section|Chapter|Appendix)\s+\d+/i.test(t) && !/[.;]$/.test(t)) return true;
   return false;
@@ -219,7 +231,12 @@ function parsePlainLinesToBlocks(lines, pageMap = null) {
 
     // Heading
     if (looksLikeHeading(trimmed)) {
-      const cleanHeading = trimmed.replace(/^#{1,6}\s+/, "").trim();
+      const cleanHeading = trimmed
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/^={2,6}\s+/, "")
+        .replace(/^\*{1,4}\s+/, "")
+        .replace(/^\\(?:part|chapter|section|subsection)\*?\{(.+)\}$/, "$1")
+        .trim();
       currentSection = cleanHeading;
       blocks.push({ id: "blk_" + seq++, type: "heading", section: currentSection, page, line: lineNum, text: cleanHeading });
       i++;
@@ -280,40 +297,190 @@ async function parsePdfBuffer(buffer) {
   return { blocks, pageCount: Math.max(1, Number(totalPages) || pages.length) };
 }
 
+function rtfToText(rtf) {
+  let s = String(rtf || "");
+  s = s.replace(/\\'[0-9a-fA-F]{2}/g, (m) => String.fromCharCode(parseInt(m.slice(2), 16)));
+  s = s.replace(/\\u(-?\d+)\??/g, (_, n) => {
+    const code = Number(n);
+    return Number.isFinite(code) ? String.fromCharCode(code < 0 ? code + 65536 : code) : "";
+  });
+  s = s.replace(/\\par[d]?/g, "\n");
+  s = s.replace(/\\line/g, "\n");
+  s = s.replace(/\\tab/g, "\t");
+  s = s.replace(/\{\\\*[^{}]*\}/g, "");
+  s = s.replace(/\\[a-z]+-?\d* ?/gi, "");
+  s = s.replace(/[{}]/g, "");
+  return s.replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").trim();
+}
+
+function odtXmlToBlocks(xml) {
+  const safe = assertSafeXml(xml);
+  const blocks = [];
+  let currentSection = "Document";
+  let seq = 1;
+  let line = 1;
+  const rx = /<text:(h|p)\b[^>]*>([\s\S]*?)<\/text:\1>/gi;
+  let m;
+  while ((m = rx.exec(safe)) !== null) {
+    const text = decodeXmlEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    if (m[1].toLowerCase() === "h") {
+      currentSection = text;
+      blocks.push({ id: "blk_" + seq++, type: "heading", section: currentSection, page: null, line: line++, text });
+    } else {
+      blocks.push({ id: "blk_" + seq++, type: "paragraph", section: currentSection, page: null, line: line++, text });
+    }
+  }
+  if (blocks.length === 0) {
+    const text = stripXmlToText(safe);
+    if (text) blocks.push({ id: "blk_1", type: "paragraph", section: "Document", page: null, line: 1, text });
+  }
+  return blocks;
+}
+
+function epubToHtml(zipFiles) {
+  const container = zipFiles.get("META-INF/container.xml") || zipFiles.get("meta-inf/container.xml");
+  if (!container) throw new Error("EPUB is missing META-INF/container.xml.");
+  const containerXml = assertSafeXml(container.toString("utf8"));
+  const rootMatch = containerXml.match(/full-path\s*=\s*["']([^"']+)["']/i);
+  if (!rootMatch) throw new Error("EPUB container.xml does not name a package document.");
+  const opfPath = rootMatch[1].replace(/\\/g, "/");
+  const opfBuf = zipFiles.get(opfPath);
+  if (!opfBuf) throw new Error("EPUB package document is missing.");
+  const opf = assertSafeXml(opfBuf.toString("utf8"));
+  const opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
+
+  const manifest = new Map();
+  const itemRx = /<item\b[^>]*>/gi;
+  let im;
+  while ((im = itemRx.exec(opf)) !== null) {
+    const tag = im[0];
+    const id = (tag.match(/\bid\s*=\s*["']([^"']+)["']/i) || [])[1];
+    const href = (tag.match(/\bhref\s*=\s*["']([^"']+)["']/i) || [])[1];
+    if (id && href) manifest.set(id, href);
+  }
+
+  const hrefs = [];
+  const spineRx = /<itemref\b[^>]*\bidref\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  let sm;
+  while ((sm = spineRx.exec(opf)) !== null) {
+    const href = manifest.get(sm[1]);
+    if (href) hrefs.push(href);
+  }
+  if (hrefs.length === 0) {
+    for (const href of manifest.values()) {
+      if (/\.(x?html?|xml)$/i.test(href)) hrefs.push(href);
+    }
+  }
+
+  const htmlParts = [];
+  for (const href of hrefs) {
+    const full = (opfDir + href).replace(/\\/g, "/");
+    const file = zipFiles.get(full) || zipFiles.get(decodeURIComponent(full));
+    if (!file) continue;
+    htmlParts.push(file.toString("utf8"));
+  }
+  return htmlParts.join("\n");
+}
+
+function blocksFromPlain(text) {
+  return parsePlainLinesToBlocks(String(text || "").split(/\r?\n/), null);
+}
+
+function blocksFromRows(rows, section) {
+  return rowsToTableBlocks(rows, section || "Spreadsheet", 1).blocks;
+}
+
 async function parseDocument({ filename, buffer, textContent }) {
-  const ext = path.extname(filename || "").toLowerCase();
+  const sourceBuffer = Buffer.isBuffer(buffer)
+    ? buffer
+    : Buffer.from(String(textContent || ""), "utf8");
+  const guarded = validateUpload({ filename, buffer: sourceBuffer });
+  const ext = guarded.ext;
   const id = "doc_" + crypto.randomUUID().slice(0, 10);
   let blocks = [];
-  let format = ext.replace(".", "") || "txt";
+  let format = guarded.format;
   let pageCount = null;
   let warning = null;
 
   if (ext === ".pdf") {
-    format = "pdf";
-    const res = await parsePdfBuffer(buffer);
+    const res = await parsePdfBuffer(guarded.buffer);
     blocks = res.blocks;
     pageCount = res.pageCount;
     if (blocks.length === 0) {
       warning = "No selectable text found in this PDF. Scanned/image-only PDFs require OCR, which is not included in the offline parser.";
     }
   } else if (ext === ".docx") {
-    format = "docx";
-    const result = await mammoth.convertToHtml({ buffer });
+    const result = await mammoth.convertToHtml({ buffer: guarded.buffer });
     blocks = parseHtmlToBlocks(result.value || "");
-  } else if (ext === ".html" || ext === ".htm") {
-    format = "html";
-    const html = textContent ?? buffer.toString("utf8");
-    blocks = parseHtmlToBlocks(html);
+  } else if (ext === ".doc") {
+    const extractor = new WordExtractor();
+    const extracted = await extractor.extract(guarded.buffer);
+    blocks = blocksFromPlain(extracted.getBody() || "");
+  } else if (ext === ".odt") {
+    const xml = guarded.zip.files.get("content.xml");
+    if (!xml) throw new Error("ODT file is missing content.xml.");
+    blocks = odtXmlToBlocks(xml.toString("utf8"));
+  } else if (ext === ".epub") {
+    blocks = parseHtmlToBlocks(epubToHtml(guarded.zip.files));
+  } else if (ext === ".rtf") {
+    blocks = blocksFromPlain(rtfToText(guarded.text));
+  } else if (ext === ".html" || ext === ".htm" || ext === ".xhtml") {
+    format = ext === ".xhtml" ? "xhtml" : "html";
+    blocks = parseHtmlToBlocks(guarded.text || "");
+  } else if (ext === ".csv" || ext === ".tsv") {
+    const rows = parseDelimited(guarded.text || "", ext === ".tsv" ? "\t" : ",");
+    blocks = blocksFromRows(rows, ext.toUpperCase().slice(1));
+  } else if (ext === ".xlsx" || ext === ".xls" || ext === ".ods") {
+    const sheets = workbookToRows(guarded.buffer);
+    let seq = 1;
+    for (const sheet of sheets) {
+      blocks.push({ id: "blk_" + seq++, type: "heading", section: sheet.name, page: null, line: 1, text: sheet.name });
+      const converted = rowsToTableBlocks(sheet.rows, sheet.name, seq);
+      blocks.push(...converted.blocks);
+      seq = converted.nextSeq;
+    }
+  } else if (ext === ".json" || ext === ".yaml" || ext === ".yml" || ext === ".raml") {
+    const kind = ext === ".json" ? "json" : ext === ".raml" ? "raml" : "yaml";
+    let parsed;
+    try {
+      parsed = parseJsonOrYamlSpec(guarded.text || "", kind);
+    } catch (err) {
+      throw new Error(`Could not parse ${ext} specification: ${err.message}`);
+    }
+    if (parsed.blocks) {
+      blocks = parsed.blocks;
+      format = parsed.format || format;
+    } else if (parsed.rows) {
+      blocks = blocksFromRows(parsed.rows, "Specification");
+    } else {
+      const strings = [];
+      collectRequirementStrings(parsed.doc, strings);
+      blocks = strings.map((text, i) => ({
+        id: "blk_" + (i + 1),
+        type: "paragraph",
+        section: "Specification",
+        page: null,
+        line: i + 1,
+        text,
+      }));
+      if (blocks.length === 0) blocks = blocksFromPlain(guarded.text || "");
+    }
+  } else if (ext === ".graphql") {
+    blocks = extractGraphqlRequirements(guarded.text || "");
+  } else if (ext === ".xml") {
+    const xml = guarded.text || "";
+    assertSafeXml(xml);
+    if (/<(html|body|h1|p)\b/i.test(xml)) blocks = parseHtmlToBlocks(xml);
+    else blocks = blocksFromPlain(xmlToRequirementText(xml));
   } else {
-    format = ext === ".md" || ext === ".markdown" ? "markdown" : "txt";
-    const txt = textContent ?? buffer.toString("utf8");
-    const lines = txt.split(/\r?\n/);
-    blocks = parsePlainLinesToBlocks(lines, null);
+    format = ext === ".md" || ext === ".markdown" ? "markdown" : format;
+    blocks = blocksFromPlain(guarded.text || "");
   }
 
   return {
     id,
-    name: filename || "document." + format,
+    name: guarded.filename || "document." + format,
     format,
     pageCount,
     warning,

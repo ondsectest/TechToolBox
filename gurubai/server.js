@@ -20,6 +20,7 @@ const { CATEGORIES, BLNS_COUNT, discoverFields } = require("./lib/payloads");
 const { sendHttpRequest, startFuzzRun, stopFuzzRun, getActiveRun } = require("./lib/runner");
 const { renderMarkdown, renderHtml, renderRequirementsCsv } = require("./lib/reporter");
 const { parseDocument } = require("./lib/docParser");
+const { ALLOWED_EXTENSIONS, MAX_FILE_BYTES } = require("./lib/fileGuard");
 const { analyzeDocument, remapAgainstEndpoint } = require("./lib/reqEngine");
 const { createDemoRouter } = require("./lib/demoApi");
 const { testConnection, streamChat } = require("./lib/aiChat");
@@ -30,7 +31,7 @@ const APP_VERSION = pkg.version + "-" + String(Date.now()).slice(-6);
 
 const app = express();
 app.disable("x-powered-by");
-app.use(express.json({ limit: "25mb" }));
+app.use(express.json({ limit: "40mb" }));
 app.use(express.urlencoded({ extended: false, limit: "2mb" }));
 
 // Initialize settings (and generate maintenance token in ./data/settings.json if absent, never logged)
@@ -378,9 +379,10 @@ app.get("/api/requirements", (req, res) => {
   const sampleDir = path.join(__dirname, "samples");
   let samples = [];
   try {
+    const allowed = new Set(ALLOWED_EXTENSIONS);
     samples = require("node:fs")
       .readdirSync(sampleDir)
-      .filter((f) => /\.(pdf|docx|md|txt|html)$/i.test(f))
+      .filter((f) => allowed.has(path.extname(f).toLowerCase()))
       .sort();
   } catch {}
   res.json({ ...data, samples });
@@ -391,6 +393,9 @@ app.post("/api/requirements/upload", async (req, res) => {
     const { filename, base64, text, endpointFields } = req.body || {};
     if (!filename) return res.status(400).json({ ok: false, error: "filename is required." });
     const buffer = base64 ? Buffer.from(base64, "base64") : Buffer.from(String(text || ""), "utf8");
+    if (buffer.length > MAX_FILE_BYTES) {
+      return res.status(400).json({ ok: false, error: `File is too large. Maximum size is 25 MB.` });
+    }
     const doc = await parseDocument({ filename, buffer, textContent: text });
     const { requirements, tests } = analyzeDocument(doc, Array.isArray(endpointFields) ? endpointFields : []);
     store.addRequirementDoc(doc, requirements, tests);

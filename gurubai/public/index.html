@@ -376,7 +376,7 @@
         <div class="card-head">
           <div>
             <h1 class="card-title">Requirements → Tests (Rule-Based, Zero AI)</h1>
-            <div class="hint">Upload any PDF, DOCX, Markdown, TXT, or HTML spec. Deterministic rules extract testable items, generate positive/negative tests, and link each test back to its source sentence.</div>
+            <div class="hint">Upload a text or document spec (Word, PDF, EPUB, Markdown, HTML, spreadsheet, or API spec). Executables and other binary files are rejected. Deterministic rules extract testable items, generate positive/negative tests, and link each test back to its source sentence.</div>
           </div>
           <div class="row">
             <select id="req-sample-select" style="width:auto;">
@@ -390,8 +390,8 @@
 
         <div class="row mb-2">
           <div style="flex:1;min-width:240px;">
-            <label for="req-file-input">Upload Requirement / Spec Document(s) (.pdf, .docx, .md, .txt, .html)</label>
-            <input id="req-file-input" type="file" multiple accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm" />
+            <label for="req-file-input">Upload Requirement / Spec Document(s) — text and office documents only</label>
+            <input id="req-file-input" type="file" multiple accept=".docx,.doc,.odt,.rtf,.pdf,.epub,.md,.markdown,.txt,.text,.rst,.adoc,.asciidoc,.org,.tex,.html,.htm,.xhtml,.xlsx,.xls,.ods,.csv,.tsv,.json,.yaml,.yml,.xml,.raml,.graphql" />
           </div>
         </div>
         <div id="req-upload-status" class="status-msg hidden"></div>
@@ -545,7 +545,7 @@
             <p class="muted">Connect a local model (like Ollama at <code>http://localhost:11434/v1</code> with <code>gemma4:e2b</code> or <code>llama3.2</code>) or a cloud OpenAI-compatible API. When the model returns a <code>```payloads</code> JSON block, click <strong>Add to Fuzz Run</strong> to test those ideas right away.</p>
 
             <h3>6. Requirements → Tests (No AI)</h3>
-            <p class="muted">Open the <strong>Requirements</strong> tab to upload PDF, DOCX, Markdown, TXT, or HTML specs. Rule-based extraction finds obligations, field constraints (length, numeric ranges, enums, formats), BOLA/BFLA access control, state transitions, rate limits, and error codes with zero token cost. Mapped field tests execute automatically with Requirement-violation Red Alerts; remaining tests become a manual Pass/Fail checklist exportable as CSV.</p>
+            <p class="muted">Open the <strong>Requirements</strong> tab to upload a text or document spec. Supported formats: <code>.docx</code>, <code>.doc</code>, <code>.odt</code>, <code>.rtf</code>, <code>.pdf</code>, <code>.epub</code>, <code>.md</code>, <code>.markdown</code>, <code>.txt</code>, <code>.text</code>, <code>.rst</code>, <code>.adoc</code>, <code>.asciidoc</code>, <code>.org</code>, <code>.tex</code>, <code>.html</code>, <code>.htm</code>, <code>.xhtml</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.ods</code>, <code>.csv</code>, <code>.tsv</code>, <code>.json</code>, <code>.yaml</code>, <code>.yml</code>, <code>.xml</code>, <code>.raml</code>, <code>.graphql</code>. Executables, scripts, archives, images, and macro-enabled Office files (<code>.docm</code>, <code>.xlsm</code>, <code>.pptm</code>) are rejected. The file extension and content must match. Each file is capped at 25&nbsp;MB. Rule-based extraction finds obligations, field constraints (length, numeric ranges, enums, formats), BOLA/BFLA access control, state transitions, rate limits, and error codes with zero token cost. Mapped field tests execute automatically with Requirement-violation Red Alerts; remaining tests become a manual Pass/Fail checklist exportable as CSV.</p>
 
             <h3>7. Maintenance Mode</h3>
             <p class="muted">Open <code>/owner/maintenance</code> with your owner token from <code>./data/settings.json</code> (or <code>MAINTENANCE_TOKEN</code> env var) to toggle HTTP 503 maintenance mode on or off without restarting.</p>

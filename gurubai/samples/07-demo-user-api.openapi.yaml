@@ -1,0 +1,46 @@
+openapi: 3.0.3
+info:
+  title: Demo Weak User API Requirements
+  version: "1.0.0"
+  description: Schema constraints for the built-in demo user API.
+paths:
+  /users:
+    post:
+      summary: Create or update a user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, age, profile]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                  description: Full name is mandatory
+                email:
+                  type: string
+                  format: email
+                  description: Email address is mandatory
+                age:
+                  type: integer
+                  minimum: 0
+                  maximum: 120
+                phone:
+                  type: string
+                  maxLength: 20
+                profile:
+                  type: object
+                  required: [city]
+                  properties:
+                    city:
+                      type: string
+                    bio:
+                      type: string
+                      maxLength: 280
+      responses:
+        "200":
+          description: User saved
+        "400":
+          description: Validation error

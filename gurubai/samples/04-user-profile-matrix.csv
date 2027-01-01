@@ -1,0 +1,6 @@
+ID,Requirement,Field,Type,Required,Constraints
+REQ-01,name is required and must be at most 80 characters,name,string,yes,max length 80
+REQ-02,email is required and must be a valid email format,email,string,yes,email format
+REQ-03,age is required and must be between 0 and 120,age,integer,yes,0 to 120
+REQ-04,phone is optional and must be at most 20 characters,phone,string,no,max length 20
+REQ-05,profile.city is required,profile.city,string,yes,mandatory city
