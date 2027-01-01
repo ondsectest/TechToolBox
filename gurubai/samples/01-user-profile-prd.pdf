@@ -1,0 +1,75 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1239 >>
+stream
+BT /F2 18 Tf 54 738.0 Td (User Registration & Profile API - PRD) Tj ET
+BT /F1 12 Tf 54 707.7 Td (Document Version 1.4 | Endpoint: POST /demo-api/users) Tj ET
+BT /F1 11 Tf 54 683.5 Td (1. Overview) Tj ET
+BT /F1 11 Tf 54 668.6 Td (This specification defines the input validation, business rules, and security) Tj ET
+BT /F1 11 Tf 54 653.8 Td (requirements for creating and updating user profiles.) Tj ET
+BT /F1 11 Tf 54 638.9 Td () Tj ET
+BT /F1 11 Tf 54 624.1 Td (2. Request Field Contract) Tj ET
+BT /F1 11 Tf 54 609.2 Td (Field | Type | Required | Constraints) Tj ET
+BT /F1 11 Tf 54 594.4 Td (name | string | Yes | Between 2 and 50 characters. Cannot be null.) Tj ET
+BT /F1 11 Tf 54 579.5 Td (email | string | Yes | Must be a valid email address \(RFC 5322\) and must be unique.) Tj ET
+BT /F1 11 Tf 54 564.7 Td (Returns 409 on duplicate.) Tj ET
+BT /F1 11 Tf 54 549.8 Td (age | integer | Yes | Must be between 18 and 120. Cannot be negative.) Tj ET
+BT /F1 11 Tf 54 535.0 Td (phone | string | No | Valid phone number format, maximum length of 20 characters.) Tj ET
+BT /F1 11 Tf 54 520.1 Td (profile.city | string | Yes | Maximum length of 80 characters.) Tj ET
+BT /F1 11 Tf 54 505.3 Td (profile.bio | string | No | Up to 500 characters.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 1306 >>
+stream
+BT /F2 18 Tf 54 738.0 Td (3. Security, Access Control & Error Handling) Tj ET
+BT /F1 11 Tf 54 707.7 Td (3.1 Privilege & Mass Assignment Rules) Tj ET
+BT /F1 11 Tf 54 692.9 Td (REQ-001: Users can only view and edit their own profile records; accessing another) Tj ET
+BT /F1 11 Tf 54 678.0 Td (user's profile must return HTTP 403.) Tj ET
+BT /F1 11 Tf 54 663.1 Td (REQ-002: Server-controlled fields such as isAdmin and role are read-only and must be) Tj ET
+BT /F1 11 Tf 54 648.3 Td (ignored or rejected with HTTP 400 if supplied.) Tj ET
+BT /F1 11 Tf 54 633.4 Td () Tj ET
+BT /F1 11 Tf 54 618.6 Td (3.2 Error Handling & Reliability) Tj ET
+BT /F1 11 Tf 54 603.7 Td (REQ-003: Any missing mandatory field or invalid data type must return HTTP 400 with) Tj ET
+BT /F1 11 Tf 54 588.9 Td (a JSON error object.) Tj ET
+BT /F1 11 Tf 54 574.0 Td (REQ-004: The API must handle full UTF-8 input including emoji safely and must never) Tj ET
+BT /F1 11 Tf 54 559.2 Td (expose internal stack traces or database errors.) Tj ET
+BT /F1 11 Tf 54 544.3 Td (REQ-005: Profile update requests are rate-limited to 30 requests per minute per user) Tj ET
+BT /F1 11 Tf 54 529.5 Td (and must return HTTP 429 when exceeded.) Tj ET
+BT /F1 11 Tf 54 514.6 Td (REQ-006: Sensitive PII fields must be masked in audit logs and error responses.) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000402 00000 n 
+0000001693 00000 n 
+0000001829 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+3187
+%%EOF

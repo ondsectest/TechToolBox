@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Maintenance Control — GuruBai</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    body { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+    .owner-card { max-width: 440px; width: 100%; }
+  </style>
+</head>
+<body>
+  <main class="card owner-card">
+    <h1 class="card-title mb-1">Maintenance Mode Control</h1>
+    <p class="muted mb-2">Enter the owner token (from <code>MAINTENANCE_TOKEN</code> env var or <code>./data/settings.json</code>) to switch maintenance mode On or Off.</p>
+
+    <form id="maint-form" onsubmit="return false;">
+      <div class="mb-2">
+        <label for="maintenance-token">Owner Token</label>
+        <input id="maintenance-token" type="password" autocomplete="off" autofocus placeholder="Paste owner bearer token" required />
+      </div>
+      <div class="row">
+        <button type="button" class="btn" id="btn-check">Check Status</button>
+        <button type="button" class="btn btn-danger" id="btn-on">Turn ON (503)</button>
+        <button type="button" class="btn btn-primary" id="btn-off">Turn OFF (Live)</button>
+      </div>
+    </form>
+
+    <div id="maint-status" class="status-msg hidden"></div>
+  </main>
+
+  <script>
+    (function () {
+      const tokenEl = document.getElementById("maintenance-token");
+      const statusEl = document.getElementById("maint-status");
+
+      // Ensure focus on load
+      window.addEventListener("DOMContentLoaded", () => tokenEl.focus());
+      tokenEl.focus();
+
+      function show(ok, text) {
+        statusEl.className = "status-msg " + (ok ? "ok" : "err");
+        statusEl.textContent = text;
+        statusEl.classList.remove("hidden");
+      }
+
+      async function callApi(method, body) {
+        const token = tokenEl.value.trim();
+        if (!token) {
+          show(false, "Please enter the owner token.");
+          tokenEl.focus();
+          return;
+        }
+        try {
+          const res = await fetch("/api/owner/maintenance", {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + token,
+            },
+            body: body ? JSON.stringify(body) : undefined,
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            show(false, data.error || ("HTTP " + res.status));
+            return;
+          }
+          const envNote = data.envForced ? " (Note: MAINTENANCE_MODE=on env var is overriding it ON)" : "";
+          show(true, "Maintenance mode is currently " + (data.maintenanceMode ? "ON (returning 503)" : "OFF (app is live)") + envNote);
+        } catch (err) {
+          show(false, "Request failed: " + err.message);
+        }
+      }
+
+      document.getElementById("btn-check").addEventListener("click", () => callApi("GET"));
+      document.getElementById("btn-on").addEventListener("click", () => callApi("POST", { enabled: true }));
+      document.getElementById("btn-off").addEventListener("click", () => callApi("POST", { enabled: false }));
+    })();
+  </script>
+</body>
+</html>

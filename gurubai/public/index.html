@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GuruBai — Input Validation & Contract Fuzzing Workbench</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">!</div>
+      <span>GuruBai</span>
+    </div>
+
+    <nav class="stepper" aria-label="Main workflow">
+      <button class="step-btn active" data-view="import">1. Import</button>
+      <button class="step-btn" data-view="configure">2. Configure</button>
+      <button class="step-btn" data-view="report">3. Run &amp; Report</button>
+    </nav>
+
+    <div class="nav-right">
+      <button class="nav-btn" data-view="requirements">Requirements</button>
+      <button class="nav-btn" data-view="history">History</button>
+      <button class="nav-btn" data-view="ai-connect">Connect AI</button>
+      <button class="nav-btn" data-view="ai-chat">Research Chat</button>
+      <button class="nav-btn" data-view="help">Help</button>
+      <button class="btn btn-sm" id="theme-toggle" title="Toggle light/dark mode">Dark</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="auth-notice" class="notice-banner hidden">
+      <span><strong>Authorized Testing Only:</strong> Only test APIs you own or have explicit permission to test. All requests run locally from your machine.</span>
+      <button class="btn btn-sm" id="dismiss-notice-btn">Got it</button>
+    </div>
+
+    <!-- ==================== STEP 1: IMPORT ==================== -->
+    <section id="view-import" class="view">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h1 class="card-title">1. Import an API Endpoint</h1>
+            <div class="hint">Bring in an endpoint from Swagger/OpenAPI, paste a cURL command, or enter it manually.</div>
+          </div>
+          <button class="btn btn-primary" id="btn-load-demo">Load Demo API</button>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-import-tab="openapi">Swagger / OpenAPI</button>
+          <button class="tab-btn" data-import-tab="curl">Paste cURL</button>
+          <button class="tab-btn" data-import-tab="manual">Manual Entry</button>
+        </div>
+
+        <!-- OpenAPI Tab -->
+        <div id="import-tab-openapi" class="import-tab">
+          <div class="grid-2">
+            <div>
+              <label for="openapi-url">Fetch Spec from URL (JSON or YAML)</label>
+              <div class="row">
+                <input id="openapi-url" type="url" placeholder="https://api.staging.local/openapi.json" style="flex:1;" />
+                <button class="btn btn-primary" id="btn-fetch-openapi">Fetch</button>
+              </div>
+              <div class="row mt-1">
+                <label style="font-weight:400;display:flex;align-items:center;gap:6px;margin:0;">
+                  <input type="checkbox" id="openapi-ignore-tls" style="width:auto;" /> Ignore TLS certificate errors (staging)
+                </label>
+              </div>
+            </div>
+            <div>
+              <label for="openapi-file">Upload OpenAPI / Swagger File (.json, .yaml, .yml)</label>
+              <input id="openapi-file" type="file" accept=".json,.yaml,.yml,application/json,text/yaml" />
+            </div>
+          </div>
+
+          <div class="mt-2">
+            <label for="openapi-text">Or Paste OpenAPI 3.x / Swagger 2.0 Spec</label>
+            <textarea id="openapi-text" rows="6" class="mono" placeholder='{"openapi":"3.0.3","paths":{...}} or YAML'></textarea>
+            <div class="row mt-1">
+              <button class="btn btn-primary" id="btn-parse-openapi">Parse Pasted Spec</button>
+            </div>
+          </div>
+
+          <div id="openapi-status" class="status-msg hidden"></div>
+          <div id="openapi-ops" class="op-list hidden"></div>
+        </div>
+
+        <!-- Paste cURL Tab (single-form view -> autofocused!) -->
+        <div id="import-tab-curl" class="import-tab hidden">
+          <form id="curl-form" onsubmit="return false;">
+            <label for="curl-input">Paste cURL Command</label>
+            <textarea id="curl-input" rows="7" class="mono" placeholder="curl -X POST http://127.0.0.1:4747/demo-api/users -H 'Content-Type: application/json' -d '{&quot;name&quot;:&quot;Asha&quot;,&quot;email&quot;:&quot;asha@example.com&quot;,&quot;age&quot;:30,&quot;profile&quot;:{&quot;city&quot;:&quot;Bengaluru&quot;}}'"></textarea>
+            <div class="row mt-2">
+              <button type="submit" class="btn btn-primary" id="btn-parse-curl">Parse cURL &amp; Continue →</button>
+            </div>
+          </form>
+          <div id="curl-status" class="status-msg hidden"></div>
+        </div>
+
+        <!-- Manual Tab -->
+        <div id="import-tab-manual" class="import-tab hidden">
+          <div class="row mb-1">
+            <div style="width:130px;">
+              <label for="manual-method">Method</label>
+              <select id="manual-method">
+                <option>POST</option>
+                <option>PUT</option>
+                <option>PATCH</option>
+                <option>DELETE</option>
+                <option>GET</option>
+              </select>
+            </div>
+            <div style="flex:1;min-width:220px;">
+              <label for="manual-url">Endpoint URL</label>
+              <input id="manual-url" type="url" placeholder="http://127.0.0.1:4747/demo-api/users" />
+            </div>
+          </div>
+          <div class="grid-2 mt-1">
+            <div>
+              <label for="manual-headers">Headers (one per line: Name: Value)</label>
+              <textarea id="manual-headers" rows="5" class="mono" placeholder="Content-Type: application/json&#10;Authorization: Bearer ..."></textarea>
+            </div>
+            <div>
+              <label for="manual-body">JSON Request Body</label>
+              <textarea id="manual-body" rows="5" class="mono" placeholder='{"name":"Asha","email":"asha@example.com"}'></textarea>
+            </div>
+          </div>
+          <div class="row mt-2">
+            <button class="btn btn-primary" id="btn-load-manual">Load Endpoint &amp; Continue →</button>
+          </div>
+          <div id="manual-status" class="status-msg hidden"></div>
+        </div>
+      </div>
+
+      <div class="card" id="saved-projects-card">
+        <div class="card-head">
+          <h2 class="card-title">Saved Endpoints</h2>
+          <span class="hint">Stored locally in <code>./data/projects.json</code></span>
+        </div>
+        <div id="saved-projects-list" class="muted">No saved endpoints yet.</div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: CONFIGURE ==================== -->
+    <section id="view-configure" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <h1 class="card-title">2. Baseline, Assertions &amp; Fuzz Coverage</h1>
+          <div class="row">
+            <button class="btn" id="btn-save-project">Save Endpoint</button>
+            <button class="btn" id="btn-send-baseline">Send Baseline</button>
+            <button class="btn btn-primary" id="btn-start-fuzz">Run Fuzz Test →</button>
+          </div>
+        </div>
+
+        <div class="row mb-1">
+          <div style="width:120px;">
+            <label for="cfg-method">Method</label>
+            <select id="cfg-method">
+              <option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>GET</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:240px;">
+            <label for="cfg-url">Target URL</label>
+            <input id="cfg-url" type="url" />
+          </div>
+        </div>
+
+        <div class="grid-2 mt-1">
+          <div>
+            <label for="cfg-headers">Request Headers (Name: Value)</label>
+            <textarea id="cfg-headers" rows="4" class="mono"></textarea>
+          </div>
+          <div>
+            <label for="cfg-body">Baseline JSON Request Body</label>
+            <textarea id="cfg-body" rows="4" class="mono"></textarea>
+            <div class="row mt-1">
+              <button class="btn btn-sm" id="btn-sync-fields">Refresh Fields from JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="baseline-result" class="mt-2 hidden"></div>
+      </div>
+
+      <!-- Fields Mandatory / Optional -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Request Keys &amp; Mandatory Flags</h2>
+            <div class="hint">Every key (including nested objects &amp; arrays) is covered. Removing a <strong>Mandatory</strong> key that still returns 2xx triggers a Critical Red Alert.</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm" id="btn-all-req">Mark All Mandatory</button>
+            <button class="btn btn-sm" id="btn-all-opt">Mark All Optional</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key Path</th><th>Type</th><th>Mandatory?</th></tr>
+            </thead>
+            <tbody id="fields-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Assertions -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Pass / Fail Assertions</h2>
+            <div class="hint">Smart default: 2xx = success shape, 4xx = expected rejection (Good). Invalid mutations getting a success response or 5xx/stack trace = Red Alert (Bad). Add custom rules below if your API returns 200 with <code>{"ok":false}</code>.</div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="row mb-1">
+              <strong>Success Criteria (what means "accepted")</strong>
+              <span class="spacer"></span>
+              <button class="btn btn-sm" id="btn-add-success-rule">+ Add Rule</button>
+            </div>
+            <div id="success-rules-list" class="muted">Using default: HTTP 200–299</div>
+          </div>
+          <div>
+            <div class="row mb-1">
+              <strong>Failure / Rejection Criteria (what means "properly rejected")</strong>
+              <span class="spacer"></span>
+              <button class="btn btn-sm" id="btn-add-failure-rule">+ Add Rule</button>
+            </div>
+            <div id="failure-rules-list" class="muted">Using default: HTTP 400–499</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fuzz Categories -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Fuzzing Categories &amp; Naughty Strings</h2>
+            <div class="hint">Choose which mutations and naughty string sets to run.</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm" id="btn-cats-recommended">Recommended</button>
+            <button class="btn btn-sm" id="btn-cats-all">Select All</button>
+            <button class="btn btn-sm" id="btn-cats-none">Clear</button>
+          </div>
+        </div>
+
+        <h3 style="font-size:13px;margin:0 0 8px;color:var(--muted);">Structure &amp; Contract</h3>
+        <div id="cats-structure" class="cat-grid mb-2"></div>
+
+        <h3 style="font-size:13px;margin:12px 0 8px;color:var(--muted);">Naughty Strings &amp; Validation Probes</h3>
+        <div id="cats-naughty" class="cat-grid"></div>
+
+        <div class="mt-2">
+          <div class="row mb-1">
+            <strong>Custom / AI-Suggested Payloads (<span id="custom-payload-count">0</span>)</strong>
+            <span class="spacer"></span>
+            <button class="btn btn-sm" id="btn-add-custom-payload">+ Add Custom Payload</button>
+          </div>
+          <div id="custom-payloads-list" class="muted">None added yet. You can add them here or with 1 click from AI Research Chat.</div>
+        </div>
+      </div>
+
+      <!-- Requirement-linked Executable Tests -->
+      <div class="card hidden" id="cfg-req-tests-card">
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;">
+            <input type="checkbox" id="opt-include-req-tests" checked style="width:auto;" />
+            <strong>Include <span id="cfg-req-tests-count">0</span> executable requirement tests (with auto-assertions &amp; traceability)</strong>
+          </label>
+          <span class="spacer"></span>
+          <button class="btn btn-sm" id="btn-goto-req-from-cfg">Review in Requirements</button>
+        </div>
+      </div>
+
+      <!-- Runner Options -->
+      <div class="card">
+        <h2 class="card-title mb-1">Runner Settings</h2>
+        <div class="grid-4">
+          <div>
+            <label for="opt-concurrency">Concurrency (1–10)</label>
+            <input id="opt-concurrency" type="number" min="1" max="10" value="3" />
+          </div>
+          <div>
+            <label for="opt-delay">Delay Between Requests (ms)</label>
+            <input id="opt-delay" type="number" min="0" max="5000" value="0" />
+          </div>
+          <div>
+            <label for="opt-timeout">Request Timeout (ms)</label>
+            <input id="opt-timeout" type="number" min="1000" max="60000" value="10000" />
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:8px;">
+            <label style="font-weight:500;display:flex;align-items:center;gap:6px;margin:0;">
+              <input id="opt-ignore-tls" type="checkbox" style="width:auto;" /> Ignore TLS errors (staging)
+            </label>
+          </div>
+        </div>
+        <div id="cfg-error" class="status-msg err hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: RUN & REPORT ==================== -->
+    <section id="view-report" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h1 class="card-title" id="report-title">3. Run &amp; Findings Report</h1>
+            <div class="hint" id="report-subtitle">Start a fuzz run from Step 2 or pick a past run from History.</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-danger hidden" id="btn-stop-run">Stop Run</button>
+            <button class="btn btn-sm" id="btn-export-html" disabled>Export HTML / PDF</button>
+            <button class="btn btn-sm" id="btn-export-md" disabled>Export Markdown</button>
+            <button class="btn btn-sm" id="btn-export-json" disabled>Export JSON</button>
+            <button class="btn btn-sm btn-primary" id="btn-ask-ai-report" disabled>Discuss in AI Chat</button>
+          </div>
+        </div>
+
+        <div class="progress-wrap"><div class="progress-bar" id="run-progress-bar"></div></div>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="num" id="stat-total">0</div><div class="lbl">Completed / Total</div></div>
+          <div class="stat-box good"><div class="num" id="stat-good">0</div><div class="lbl">Good (Expected)</div></div>
+          <div class="stat-box"><div class="num" id="stat-bad">0</div><div class="lbl">Bad</div></div>
+          <div class="stat-box alert"><div class="num" id="stat-alerts">0</div><div class="lbl">Red Alerts</div></div>
+          <div class="stat-box"><div class="num" id="stat-baseline">—</div><div class="lbl">Baseline Status</div></div>
+        </div>
+      </div>
+
+      <!-- Coverage Matrix -->
+      <div class="card hidden" id="coverage-card">
+        <div class="card-head">
+          <h2 class="card-title">Key Coverage Matrix (Every Key × Every Category)</h2>
+          <span class="hint">🔴 Red Alert · ⚠ Bad · ✓ Good</span>
+        </div>
+        <div class="table-wrap" id="coverage-table-wrap"></div>
+      </div>
+
+      <!-- Requirements Traceability -->
+      <div class="card hidden" id="traceability-card">
+        <div class="card-head">
+          <h2 class="card-title">Requirements Traceability</h2>
+          <span class="hint">Requirement → Linked Tests → Pass / Fail Results</span>
+        </div>
+        <div class="table-wrap" id="traceability-table-wrap"></div>
+      </div>
+
+      <!-- Findings List -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">Test Results &amp; Findings</h2>
+          <div class="row">
+            <select id="filter-verdict" style="width:auto;">
+              <option value="all">Show: All</option>
+              <option value="alerts">Red Alerts Only</option>
+              <option value="bad">All Bad</option>
+              <option value="good">Good Only</option>
+            </select>
+            <select id="group-by" style="width:auto;">
+              <option value="flat">Flat (Alerts First)</option>
+              <option value="field">Group by Field</option>
+              <option value="category">Group by Attack Type</option>
+            </select>
+          </div>
+        </div>
+        <div id="findings-container" class="muted">No test results yet.</div>
+      </div>
+    </section>
+
+
+    <!-- ==================== REQUIREMENTS -> TESTS (Rule-Based, No AI) ==================== -->
+    <section id="view-requirements" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h1 class="card-title">Requirements → Tests (Rule-Based, Zero AI)</h1>
+            <div class="hint">Upload a text or document spec (Word, PDF, EPUB, Markdown, HTML, spreadsheet, or API spec). Executables and other binary files are rejected. Deterministic rules extract testable items, generate positive/negative tests, and link each test back to its source sentence.</div>
+          </div>
+          <div class="row">
+            <select id="req-sample-select" style="width:auto;">
+              <option value="">Load Sample Spec…</option>
+            </select>
+            <button class="btn btn-sm" id="btn-req-remap">Re-map to Endpoint</button>
+            <button class="btn btn-sm" id="btn-req-csv">Export CSV</button>
+            <button class="btn btn-primary btn-sm" id="btn-req-run">Run Executable Tests →</button>
+          </div>
+        </div>
+
+        <div class="row mb-2">
+          <div style="flex:1;min-width:240px;">
+            <label for="req-file-input">Upload Requirement / Spec Document(s) — text and office documents only</label>
+            <input id="req-file-input" type="file" multiple accept=".docx,.doc,.odt,.rtf,.pdf,.epub,.md,.markdown,.txt,.text,.rst,.adoc,.asciidoc,.org,.tex,.html,.htm,.xhtml,.xlsx,.xls,.ods,.csv,.tsv,.json,.yaml,.yml,.xml,.raml,.graphql" />
+          </div>
+        </div>
+        <div id="req-upload-status" class="status-msg hidden"></div>
+
+        <div class="stat-grid mt-2">
+          <div class="stat-box"><div class="num" id="req-stat-total">0</div><div class="lbl">Extracted Items</div></div>
+          <div class="stat-box"><div class="num" id="req-stat-covered">0</div><div class="lbl">With Tests (Coverage)</div></div>
+          <div class="stat-box"><div class="num" id="req-stat-exec">0</div><div class="lbl">Executable (Mapped)</div></div>
+          <div class="stat-box"><div class="num" id="req-stat-manual">0</div><div class="lbl">Manual Checklist</div></div>
+          <div class="stat-box good"><div class="num" id="req-stat-pass">0</div><div class="lbl">Passed</div></div>
+          <div class="stat-box alert"><div class="num" id="req-stat-fail">0</div><div class="lbl">Failed</div></div>
+        </div>
+
+        <div id="req-doc-tabs" class="row mb-1"></div>
+      </div>
+
+      <div class="req-split">
+        <div class="req-pane" id="req-doc-pane">
+          <div class="muted">Upload a document or pick a sample spec above to see highlighted testable requirements here.</div>
+        </div>
+
+        <div class="req-pane" id="req-tests-pane">
+          <div class="row mb-2">
+            <strong id="req-tests-heading">Generated Tests (0)</strong>
+            <span class="spacer"></span>
+            <select id="req-test-filter" style="width:auto;">
+              <option value="all">All Tests</option>
+              <option value="exec">Executable Only</option>
+              <option value="manual">Manual Checklist</option>
+            </select>
+            <button class="btn btn-sm" id="btn-req-add-test">+ Add Test</button>
+          </div>
+          <div id="req-tests-list" class="muted">Generated tests will appear here. Click any test to jump to its source requirement on the left.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== HISTORY ==================== -->
+    <section id="view-history" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h1 class="card-title">Run History &amp; Comparison</h1>
+            <div class="hint">Select any two runs to compare findings, or open a past report.</div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btn-compare-runs" disabled>Compare Selected (2)</button>
+        </div>
+        <div id="compare-result" class="mb-2 hidden"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th>Endpoint</th><th>Date</th><th>Total</th><th>Good</th><th>Red Alerts</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CONNECT YOUR AI (single-form page -> autofocused!) ==================== -->
+    <section id="view-ai-connect" class="view hidden">
+      <div class="card" style="max-width:640px;margin:0 auto;">
+        <h1 class="card-title mb-1">Connect Your AI Model</h1>
+        <p class="muted mb-2">Plug in any OpenAI-compatible endpoint (Ollama, LM Studio, OpenAI, xAI Grok, OpenRouter). Your API key is stored only in <code>./data/ai.json</code> on your Mac and is never sent back to the browser in full.</p>
+
+        <div class="row mb-2">
+          <span class="chip" data-ai-preset="ollama">Ollama (localhost:11434)</span>
+          <span class="chip" data-ai-preset="lmstudio">LM Studio (localhost:1234)</span>
+          <span class="chip" data-ai-preset="openai">OpenAI</span>
+          <span class="chip" data-ai-preset="xai">xAI Grok</span>
+          <span class="chip" data-ai-preset="openrouter">OpenRouter</span>
+        </div>
+
+        <form id="ai-connect-form" onsubmit="return false;">
+          <div class="mb-2">
+            <label for="ai-base-url">Base URL (OpenAI-compatible /v1)</label>
+            <input id="ai-base-url" type="url" placeholder="http://localhost:11434/v1" required />
+          </div>
+          <div class="mb-2">
+            <label for="ai-model">Model Name</label>
+            <input id="ai-model" type="text" placeholder="llama3.2, gemma4:e2b, gpt-4o-mini, grok-3-mini" required />
+          </div>
+          <div class="mb-2">
+            <label for="ai-api-key">API Key <span id="ai-key-badge" class="muted" style="font-weight:400;"></span></label>
+            <input id="ai-api-key" type="password" autocomplete="off" placeholder="Leave blank for local Ollama / LM Studio, or paste key" />
+            <div class="hint">When a key is already saved, leave this blank to keep it unchanged.</div>
+          </div>
+          <div class="row mt-2">
+            <button type="submit" class="btn btn-primary" id="btn-ai-save">Save Settings</button>
+            <button type="button" class="btn" id="btn-ai-test">Test Connection</button>
+            <button type="button" class="btn" id="btn-ai-go-chat">Open Research Chat →</button>
+          </div>
+        </form>
+        <div id="ai-connect-status" class="status-msg hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== RESEARCH CHAT ==================== -->
+    <section id="view-ai-chat" class="view hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h1 class="card-title">GuruBai Research Chat</h1>
+            <div class="hint">Brainstorm new business-logic &amp; OWASP API Top 10 attack patterns. Suggested payloads can be added to your fuzz run with one click.</div>
+          </div>
+          <div class="row">
+            <label style="font-weight:500;display:flex;align-items:center;gap:6px;margin:0;">
+              <input id="chat-include-ctx" type="checkbox" checked style="width:auto;" /> Include current endpoint &amp; run
+            </label>
+            <button class="btn btn-sm" id="btn-chat-clear">Clear</button>
+          </div>
+        </div>
+
+        <div class="row mb-2">
+          <span class="chip" data-chat-prompt="Look at my current endpoint and suggest 5 creative business-logic and input-validation payloads I should fuzz next.">Suggest payloads for this endpoint</span>
+          <span class="chip" data-chat-prompt="What mass-assignment and BOLA/BFLA test cases should I try on a user profile update API?">Mass-assignment &amp; BOLA ideas</span>
+          <span class="chip" data-chat-prompt="Explain how to demonstrate missing mandatory field validation and Unicode crashes in a live security testing workshop.">Workshop demo tips</span>
+        </div>
+
+        <div id="chat-messages" class="chat-box">
+          <div class="chat-msg assistant">Ready to research API abuse patterns. Ask about your current endpoint, OWASP API Top 10, or request custom payloads to add straight into Step 2.</div>
+        </div>
+
+        <form id="chat-form" class="row mt-2" onsubmit="return false;">
+          <input id="chat-input" type="text" placeholder="Ask about new attack patterns, edge cases, or custom payloads..." style="flex:1;" />
+          <button type="submit" class="btn btn-primary" id="btn-chat-send">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== HELP ==================== -->
+    <section id="view-help" class="view hidden">
+      <div class="card">
+        <h1 class="card-title mb-2">GuruBai Help &amp; Teaching Guide</h1>
+        <div class="grid-2">
+          <div>
+            <h3>1. Importing an Endpoint</h3>
+            <p class="muted">Use <strong>Load Demo API</strong> to try the built-in weak API immediately. For real authorized targets, import a Swagger 2.0 / OpenAPI 3.x spec (URL, file, or pasted JSON/YAML), paste a cURL command from DevTools/Postman, or type the endpoint manually. Required fields from OpenAPI schemas are automatically marked Mandatory.</p>
+
+            <h3>2. Baseline &amp; Assertions</h3>
+            <p class="muted">Click <strong>Send Baseline</strong> first to verify auth headers and see the normal response. By default, a mutated invalid request that still gets HTTP 2xx is flagged as a <strong>Red Alert</strong>, while a clean HTTP 400/422 rejection is marked <strong>Good</strong>. If your API wraps errors in HTTP 200 (like <code>{"ok":false}</code>), add a custom JSONPath assertion (e.g. <code>$.ok</code> equals <code>true</code>).</p>
+
+            <h3>3. Key Coverage &amp; Naughty Strings</h3>
+            <p class="muted">Every key — including nested objects and array items — is mutated: removed one by one, set to null/empty, given wrong JSON types, boundary numbers, duplicated raw JSON keys, extra mass-assignment keys (<code>isAdmin</code>, <code>role</code>, <code>price</code>), and Unicode/naughty strings (emoji, Arabic, Kannada, Devanagari, Chinese, Wingdings, RTL/Bidi, Zalgo, control chars, plus the full MIT-licensed Big List of Naughty Strings).</p>
+          </div>
+          <div>
+            <h3>4. Reading Red Alerts &amp; Reports</h3>
+            <p class="muted">Findings are grouped by Field or Attack Type with severity, exact request/response, why it is bad, and a concrete fix. Export to <strong>HTML</strong> (use Print → Save as PDF for client/talk decks), <strong>Markdown</strong> (for tickets/GitHub), or <strong>JSON</strong>.</p>
+
+            <h3>5. Bring Your Own AI Research Chat</h3>
+            <p class="muted">Connect a local model (like Ollama at <code>http://localhost:11434/v1</code> with <code>gemma4:e2b</code> or <code>llama3.2</code>) or a cloud OpenAI-compatible API. When the model returns a <code>```payloads</code> JSON block, click <strong>Add to Fuzz Run</strong> to test those ideas right away.</p>
+
+            <h3>6. Requirements → Tests (No AI)</h3>
+            <p class="muted">Open the <strong>Requirements</strong> tab to upload a text or document spec. Supported formats: <code>.docx</code>, <code>.doc</code>, <code>.odt</code>, <code>.rtf</code>, <code>.pdf</code>, <code>.epub</code>, <code>.md</code>, <code>.markdown</code>, <code>.txt</code>, <code>.text</code>, <code>.rst</code>, <code>.adoc</code>, <code>.asciidoc</code>, <code>.org</code>, <code>.tex</code>, <code>.html</code>, <code>.htm</code>, <code>.xhtml</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.ods</code>, <code>.csv</code>, <code>.tsv</code>, <code>.json</code>, <code>.yaml</code>, <code>.yml</code>, <code>.xml</code>, <code>.raml</code>, <code>.graphql</code>. Executables, scripts, archives, images, and macro-enabled Office files (<code>.docm</code>, <code>.xlsm</code>, <code>.pptm</code>) are rejected. The file extension and content must match. Each file is capped at 25&nbsp;MB. Rule-based extraction finds obligations, field constraints (length, numeric ranges, enums, formats), BOLA/BFLA access control, state transitions, rate limits, and error codes with zero token cost. Mapped field tests execute automatically with Requirement-violation Red Alerts; remaining tests become a manual Pass/Fail checklist exportable as CSV.</p>
+
+            <h3>7. Maintenance Mode</h3>
+            <p class="muted">Open <code>/owner/maintenance</code> with your owner token from <code>./data/settings.json</code> (or <code>MAINTENANCE_TOKEN</code> env var) to toggle HTTP 503 maintenance mode on or off without restarting.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
